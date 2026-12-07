@@ -78,7 +78,7 @@ python3 deploy.py            # or run the compile() steps manually
 ```
 SpoolKit.cs          main tool (detection + exploitation + handoff)
 payload/payload.c    native payload DLL (SYSTEM command runner + token duplication)
-Payload.cs           auto-generated, XOR-obfuscated embedded payload
+Payload.cs           auto-generated at build time (XOR-obfuscated embedded payload)
 deploy.py            build + deploy harness
 e2e_test.py          end-to-end test matrix
 test_matrix.py       detection classification matrix
