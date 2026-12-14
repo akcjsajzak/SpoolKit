@@ -7,9 +7,8 @@ using Microsoft.Win32;
 
 class SpoolKit
 {
-    // ---- Patch thresholds (build.UBR) ----
-    const int BUILD_34527 = 20348; const int UBR_34527 = 230;  // CVE-2021-34527 PrintNightmare
-    const int BUILD_21999 = 20348; const int UBR_21999 = 500;  // CVE-2022-21999 SpoolFool
+    // ---- Patch thresholds (per SKU; a single linear build compare across SKUs
+    // is wrong — 19044 < 20348 does not mean unpatched). See IsPatched(). ----
 
     // ---- P/Invoke: winspool.drv ----
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -271,19 +270,19 @@ NOTES
         bool configWeakened = nonAdminInstall && noPrompt;
 
         var rows = new List<Row>();
-        rows.Add(ClassifyPatch("A1", "Driver-load LPE", "CVE-2021-1675", build, 0, 0, spoolerRunning));
+        rows.Add(ClassifyPatchSku("A1", "Driver-load LPE", "CVE-2021-1675", build, "A1", spoolerRunning));
 
         int maj, ubr;
         TryParseBuild(build, out maj, out ubr);
-        bool a2Patched = (maj > BUILD_34527) || (maj == BUILD_34527 && ubr >= UBR_34527);
+        bool a2Patched = IsPatched(maj, ubr, "A2");
         bool a2Vulnerable = !a2Patched || configWeakened;
         rows.Add(new Row("A2", "PrintNightmare RCE/LPE", "CVE-2021-34527",
             Tier(a2Vulnerable, spoolerRunning, a2Patched ? "config-weakened" : "patch missing"),
             a2Patched
-                ? (configWeakened ? "Restrict=0 + no-prompt" : $"build {build} >= {BUILD_34527}.{UBR_34527}")
-                : $"build {build} < {BUILD_34527}.{UBR_34527}"));
+                ? (configWeakened ? "Restrict=0 + no-prompt" : $"build {build} >= CVE-2021-34527 patch threshold")
+                : $"build {build} below the CVE-2021-34527 patch threshold for this SKU"));
 
-        rows.Add(ClassifyPatch("A4", "SpoolFool (dir/DLL plant)", "CVE-2022-21999", build, BUILD_21999, UBR_21999, spoolerRunning));
+        rows.Add(ClassifyPatchSku("A4", "SpoolFool (dir/DLL plant)", "CVE-2022-21999", build, "A4", spoolerRunning));
 
         string b1Verdict;
         if (configWeakened) b1Verdict = Tier(true, spoolerRunning, "");
@@ -749,10 +748,10 @@ NOTES
         int maj, ubr;
         string build = GetBuild();
         TryParseBuild(build, out maj, out ubr);
-        bool patched = (maj > BUILD_21999) || (maj == BUILD_21999 && ubr >= UBR_21999);
+        bool patched = IsPatched(maj, ubr, "A4");
         if (patched)
         {
-            Say($"  [-] SpoolFool patched: build {build} >= {BUILD_21999}.{UBR_21999} (no exploitation attempt).");
+            Say($"  [-] SpoolFool patched: build {build} (no exploitation attempt).");
             return XResult.Blocked;
         }
         if (!IsSpoolerRunning())
@@ -1331,16 +1330,45 @@ NOTES
     class Row { public string Id, Primitive, Cve, Verdict, Evidence;
         public Row(string i, string p, string c, string v, string e) { Id=i; Primitive=p; Cve=c; Verdict=v; Evidence=e; } }
 
-    static Row ClassifyPatch(string id, string prim, string cve, string build, int tb, int tu, bool spooler)
+    // SKU-aware patch check. Returns true when the build is patched for the CVE.
+    // (A single linear comparison across SKUs is wrong: on Windows 10 21H2 the
+    // major build 19044 is always < 20348 even when fully patched.)
+    static bool IsPatched(int maj, int ubr, string which)
+    {
+        switch (which)
+        {
+            case "A1":   // CVE-2021-1675 — the June 2021 fix was incomplete, so
+                         // the effective threshold is the July 2021 OOB (A2)
+            case "A2":   // CVE-2021-34527 — July 2021 out-of-band
+                if (maj >= 22000) return true;               // Windows 11
+                if (maj >= 20348) return true;               // Server 2022 shipped post-July-2021
+                if (maj >= 19041) return ubr >= 1151;        // 2004/20H2/21H1/21H2 (KB5004945)
+                if (maj >= 18363) return ubr >= 1679;        // 1909 (KB5004946)
+                if (maj >= 17763) return ubr >= 2028;        // 1809 / Server 2019 (KB5004947)
+                if (maj >= 14393) return ubr >= 4532;        // Server 2016 (KB5004948)
+                return true;                                  // older/unknown: assume patched
+            case "A4":   // CVE-2022-21999 — February 2022
+                if (maj >= 22621) return true;               // Windows 11 22H2+
+                if (maj >= 22000) return ubr >= 493;         // Windows 11 21H2 (KB5010386)
+                if (maj >= 20348) return ubr >= 500;         // Server 2022
+                if (maj >= 19041) return ubr >= 1526;        // 2004/20H2/21H1/21H2 (KB5010342)
+                if (maj >= 17763) return ubr >= 2458;        // 1809 / Server 2019
+                if (maj >= 14393) return ubr >= 4886;        // Server 2016 (KB5010359)
+                return true;
+        }
+        return true;
+    }
+
+    static Row ClassifyPatchSku(string id, string prim, string cve, string build, string which, bool spooler)
     {
         int maj, ubr;
         if (!TryParseBuild(build, out maj, out ubr))
             return new Row(id, prim, cve, "unknown", "could not parse build " + build);
-        bool patched = tb == 0 || (maj > tb) || (maj == tb && ubr >= tu);
+        bool patched = IsPatched(maj, ubr, which);
         if (!patched)
             return new Row(id, prim, cve, spooler ? "VULNERABLE (patch missing)" : "VULNERABLE-not-exploitable (spooler stopped)",
-                $"build {build} < {tb}.{tu}");
-        return new Row(id, prim, cve, "not-vulnerable", $"build {build} >= {tb}.{tu}");
+                $"build {build} below the {cve} patch threshold");
+        return new Row(id, prim, cve, "not-vulnerable", $"build {build} >= {cve} patch threshold");
     }
 
     static Row Override(Row r, string verdict, string evidence) { r.Verdict = verdict; r.Evidence = evidence; return r; }
