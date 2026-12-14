@@ -97,6 +97,26 @@ BitDefender `Gen:Heur:Loregun.16`):
   plaintext driver-like string table, so the PE matches the profile of a
   normal print driver DLL instead of a tiny dropper. This layout is validated
   against BitDefender.
+- **WMI-mediated process creation** — commands are spawned through
+  `Win32_Process.Create`, so the child is parented by `wmiprvse.exe` instead
+  of `spoolsv.exe` (no spoolsv → cmd.exe chain for EDRs to flag).
+  Privilege-gated handoffs (`--dump-creds`, `--dump-lsass`, `--full-token`)
+  fall back to the direct full-SYSTEM-token spawn via a `~m.fulltok` flag.
+
+### Tool hardening
+
+- **Obfuscated SpoolKit strings** — every string literal in `SpoolKit.cs`
+  (help text, command builders, CVE names, paths) is XOR/base64-encoded at
+  build time (`S(...)` decode at runtime).
+- **Encrypted embedded driver** — the Lexmark BYOVD CAB is XOR-encrypted
+  before embedding, so vulnerable-driver content is not visible to static
+  scans (decoded in `Drivers.cs`).
+- **Randomized builds** — SDEC keys, section-encryption seed and embedding
+  key are randomized per build: two builds never share a hash (hash-signature
+  resistance).
+- **Plausible artifact names** — drivers are registered as
+  `Universal PCL6 Driver <tag>` and drops use `pcl6_<tag>.dll` instead of
+  random-hex dropper names.
 
 The build pipeline is `payload_build.py` (called by `deploy.py` and
 `e2e_test.py`): string transform → `gcc -nostdlib -e DllMain` → optional

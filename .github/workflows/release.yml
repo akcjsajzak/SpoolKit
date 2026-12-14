@@ -37,12 +37,9 @@ jobs:
             --windres x86_64-w64-mingw32-windres \
             --objcopy x86_64-w64-mingw32-objcopy
 
-      - name: Embed payload + compile SpoolKit.exe
+      - name: Obfuscate SpoolKit.cs, encrypt CAB, embed payload, compile SpoolKit.exe
         run: |
-          python3 -c "import payload_build; payload_build.embed()"
-          mcs -out:SpoolKit.exe -r:System.ServiceProcess.dll \
-            -resource:drivers/LMUD1o40.cab,LexmarkCab.cab \
-            SpoolKit.cs Payload.cs Drivers.cs
+          python3 -c "import payload_build; payload_build.build_csharp(cab='drivers/LMUD1o40.cab', mcs='mcs', out='SpoolKit.exe')"
 
       - name: Verify artifacts
         run: |
@@ -57,7 +54,11 @@ jobs:
           assert b'lsass.exe' not in data and b'CreateProcessAsUserA' not in data, \
               'plaintext payload strings leaked'
           assert '.dat2' in names, '.dat2 section missing'
+          exe = open('SpoolKit.exe', 'rb').read()
+          assert b'PrintNightmare' not in exe, 'plaintext SpoolKit strings leaked'
+          assert b'LMUD1o40' not in exe, 'plaintext CAB content leaked'
           print('payload verification OK — sections:', names)
+          print('SpoolKit.exe verification OK — no plaintext tool/CAB strings')
           EOF
 
       - name: Create GitHub release
