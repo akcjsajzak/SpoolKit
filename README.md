@@ -103,6 +103,20 @@ The build pipeline is `payload_build.py` (called by `deploy.py` and
 `.dat2` flag demote → section encryption + checksum fix. Other flavors
 (`--variant packed|packed-x|plain|plain-full`) are available for testing.
 
+## Release process
+
+Releases are built automatically by GitHub Actions (`.github/workflows/release.yml`):
+
+```bash
+git tag v1.5.0
+git push origin v1.5.0     # -> CI builds SpoolKit.exe and creates the release
+```
+
+The workflow installs `mingw-w64` + `mono-mcs`, fetches the Lexmark CAB,
+builds the payload (`full` flavor), embeds it, compiles `SpoolKit.exe` and
+attaches it to the release (`gh release create --generate-notes`). No local
+toolchain or manual asset upload is required.
+
 ## Layout
 
 ```
@@ -117,6 +131,7 @@ Payload.cs           auto-generated at build time (XOR-obfuscated embedded paylo
 Drivers.cs           embedded BYOVD driver resource loader
 drivers/LMUD1o40.cab Lexmark ACIDDAMAGE driver (fetched by deploy.py; embedded as resource)
 deploy.py            build + deploy harness
+.github/workflows/release.yml  CI: tag v* -> build payload + SpoolKit.exe -> release
 e2e_test.py          end-to-end test matrix
 test_matrix.py       detection classification matrix
 lowpriv_test.py      non-admin LPE test helper
