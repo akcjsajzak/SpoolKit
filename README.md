@@ -92,10 +92,16 @@ BitDefender `Gen:Heur:Loregun.16`):
   is resolved at runtime via `GetProcAddress`.
 - **Obfuscated strings** — every string literal in `payload/payload.c` is
   XOR-encoded at build time and decoded at runtime (`SDEC`).
+- **Driver-like disguise** (default `full` flavor) — benign driver-style
+  exports (`DrvQueryDriverInfo`, …), a VERSIONINFO + manifest resource and a
+  plaintext driver-like string table, so the PE matches the profile of a
+  normal print driver DLL instead of a tiny dropper. This layout is validated
+  against BitDefender.
 
 The build pipeline is `payload_build.py` (called by `deploy.py` and
 `e2e_test.py`): string transform → `gcc -nostdlib -e DllMain` → optional
-`.dat2` flag demote → section encryption + checksum fix.
+`.dat2` flag demote → section encryption + checksum fix. Other flavors
+(`--variant packed|packed-x|plain|plain-full`) are available for testing.
 
 ## Layout
 
@@ -103,7 +109,10 @@ The build pipeline is `payload_build.py` (called by `deploy.py` and
 SpoolKit.cs          main tool (detection + exploitation + handoff)
 payload/payload.c    native payload DLL (SYSTEM command runner + token duplication;
                      self-decrypting stub + encrypted .dat2 section)
-payload_build.py     payload build pipeline (string transform, gcc, section encrypt)
+payload/pad.c        plaintext driver-like string table (legitimacy padding)
+payload/version.rc   VERSIONINFO + manifest resource (driver-like disguise)
+payload_build.py     payload build pipeline (string transform, gcc, section encrypt;
+                     --variant packed|packed-x|plain|full|plain-full)
 Payload.cs           auto-generated at build time (XOR-obfuscated embedded payload)
 Drivers.cs           embedded BYOVD driver resource loader
 drivers/LMUD1o40.cab Lexmark ACIDDAMAGE driver (fetched by deploy.py; embedded as resource)
