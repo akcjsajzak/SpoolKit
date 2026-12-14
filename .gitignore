@@ -2,6 +2,7 @@
 SpoolKit.exe
 beacon.exe
 payload/payload.dll
+payload/payload.obf.c
 *.o
 *.obj
 

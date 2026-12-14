@@ -66,21 +66,44 @@ Exit codes: `0` = exploitable/exploited, `1` = not exploitable/blocked, `2` = er
 
 ## Build
 
-Requires `mono` (`mcs`) and `x86_64-w64-mingw32-gcc`.
+Requires `mono` (`mcs`), `x86_64-w64-mingw32-gcc` (with `objcopy`) and `python3`.
 
 ```bash
-# build the native payload DLL, embed it (XOR-obfuscated), compile the C# tool
+# build the hardened native payload DLL (self-decrypting stub + encrypted
+# .dat2 section, dynamic imports, obfuscated strings), embed it
+# (XOR-obfuscated), compile the C# tool
 python3 deploy.py            # or run the compile() steps manually
 ```
 
 `deploy.py` builds and uploads via WinRM; see its header for the lab-assumption details
 (credentials come from `$SPOOLKIT_PASS`).
 
+### Payload hardening
+
+The payload DLL written to disk by `--exploit classic` is designed to avoid
+static AV/heuristic hits (the previous plaintext build was flagged, e.g.
+BitDefender `Gen:Heur:Loregun.16`):
+
+- **Self-decrypting stub** — the payload code lives in the `.dat2` section,
+  XOR-encrypted on disk (`payload_build.py`); the plaintext `.text` stub only
+  decrypts it in place at load and jumps to it.
+- **Dynamic imports** — the import table is reduced to
+  `kernel32!LoadLibraryA / GetProcAddress / VirtualProtect`; every other API
+  is resolved at runtime via `GetProcAddress`.
+- **Obfuscated strings** — every string literal in `payload/payload.c` is
+  XOR-encoded at build time and decoded at runtime (`SDEC`).
+
+The build pipeline is `payload_build.py` (called by `deploy.py` and
+`e2e_test.py`): string transform → `gcc -nostdlib -e DllMain` → optional
+`.dat2` flag demote → section encryption + checksum fix.
+
 ## Layout
 
 ```
 SpoolKit.cs          main tool (detection + exploitation + handoff)
-payload/payload.c    native payload DLL (SYSTEM command runner + token duplication)
+payload/payload.c    native payload DLL (SYSTEM command runner + token duplication;
+                     self-decrypting stub + encrypted .dat2 section)
+payload_build.py     payload build pipeline (string transform, gcc, section encrypt)
 Payload.cs           auto-generated at build time (XOR-obfuscated embedded payload)
 Drivers.cs           embedded BYOVD driver resource loader
 drivers/LMUD1o40.cab Lexmark ACIDDAMAGE driver (fetched by deploy.py; embedded as resource)
@@ -126,7 +149,8 @@ so the exploit succeeds as admin regardless.
   pre-Feb-2022 target (Server 2022 < 20348.500, Win10 21H2 < 19044.1526, Server 2019 < 17763.2458).
 - **`--scan`** is TCP/445 reachability only; full MS-RPRN patch-status fingerprinting is a
   follow-up.
-- **Evasion** is lab-grade (XOR payload + AMSI/ETW patch); reflective loading is not implemented.
+- **Evasion** is lab-grade (hardened payload + XOR embedding + AMSI/ETW patch);
+  reflective loading is not implemented.
 
 ## Disclaimer
 
